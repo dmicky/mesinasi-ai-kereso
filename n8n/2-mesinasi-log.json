@@ -1,0 +1,55 @@
+{
+  "name": "mesinasi – keresés naplózás",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mesinasi-log",
+        "responseMode": "onReceived",
+        "responseData": "noData",
+        "options": { "allowedOrigins": "https://mesinasi.hu", "rawBody": true }
+      },
+      "id": "wh-log",
+      "name": "Webhook (mesinasi-log)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-420, 0],
+      "webhookId": "mesinasi-log"
+    },
+    {
+      "parameters": {
+        "jsCode": "// A widget sendBeacon-nel text/plain-ben kuldi a JSON-t -> mindket format kezelese\nconst raw = $input.first().json;\nlet d = raw.body;\nif (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = {}; } }\nif (!d || typeof d !== 'object') d = raw.body || raw || {};\n\nconst st = String(d.status || '').toLowerCase();\nif (!['hit', 'weak', 'ai', 'miss', 'click'].includes(st)) return [];\n\nreturn [{ json: {\n  idopont: d.ts || new Date().toISOString(),\n  datum: (d.ts || new Date().toISOString()).slice(0, 10),\n  statusz: st,\n  kerdes: String(d.q || '').slice(0, 200),\n  talalatok: Number(d.hits || 0),\n  pontszam: d.score != null ? Number(d.score) : '',\n  legjobb: String(d.top || '').slice(0, 160),\n  oldal: String(d.url || '').slice(0, 200),\n  session: String(d.sid || '').slice(0, 24)\n} }];"
+      },
+      "id": "norm",
+      "name": "Sor összeállítása",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-180, 0]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "IDE_A_GOOGLE_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Naplo", "mode": "name" },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "sheet",
+      "name": "Google Sheets – napló",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [60, 0],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook (mesinasi-log)": { "main": [[{ "node": "Sor összeállítása", "type": "main", "index": 0 }]] },
+    "Sor összeállítása": { "main": [[{ "node": "Google Sheets – napló", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none" },
+  "pinData": {}
+}

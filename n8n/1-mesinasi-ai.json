@@ -1,0 +1,90 @@
+{
+  "name": "mesinasi – AI receptkereső",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mesinasi-ai",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "https://mesinasi.hu" }
+      },
+      "id": "wh-ai",
+      "name": "Webhook (mesinasi-ai)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-520, 0],
+      "webhookId": "mesinasi-ai"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Bejovo keres elokeszitese a modellnek\nconst b = $input.first().json.body || $input.first().json || {};\nconst q = String(b.q || '').slice(0, 200);\nconst cands = Array.isArray(b.candidates) ? b.candidates.slice(0, 12) : [];\n\nif (!q) { return [{ json: { skip: true, q: '', cands: [] } }]; }\n\nconst lista = cands.length\n  ? cands.map((c, i) => `${i + 1}. ${c.t} :: ${c.u}`).join('\\n')\n  : '(a lokalis kereso nem adott jeloltet)';\n\nreturn [{ json: {\n  skip: false,\n  q,\n  sid: String(b.sid || ''),\n  turn: Number(b.turn || 0),\n  cands,\n  userText: `Latogato kerdese: \"${q}\"\\n\\nJelolt receptek a mesinasi.hu-rol:\\n${lista}`\n} }];"
+      },
+      "id": "prep",
+      "name": "Kérés előkészítése",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-300, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-haiku-5-5',\n  max_tokens: 300,\n  system: 'Te a mesinasi.hu magyar receptblog navigatora vagy. A feladatod KIZAROLAG az, hogy a latogatot a megfelelo recept oldalara iranyitsd.\\n\\nSZABALYOK:\\n1. Valaszd ki a kapott jelolt receptek kozul azt a legfeljebb 3-at, amely valoban illik a kerdesre. Ha egyik sem illik, a links legyen ures tomb.\\n2. SOHA ne talalj ki URL-t vagy receptcimet. Csak a kapott jeloltek kozul valaszthatsz, szo szerinti cimmel es URL-lel.\\n3. A valasz legfeljebb 2 rovid mondat, magyarul, kozvetlen baratsagos hangon. Ne sorold fel a cimeket a szovegben, azokat a linkek mutatjak.\\n4. SOHA ne irj le receptet, hozzavalokat vagy elkesziztesi lepeseket. A cel az, hogy a latogato megnyissa a recept oldalat.\\n5. Ha nincs talalat, egy mondatban mondd meg, es javasold a kapcsolati urlapot: https://mesinasi.hu/kapcsolat/\\n6. Hirdetesekrol, kattintasrol, tamogatasrol soha ne tegy emlitest.\\n7. Ne folytass hosszu beszelgetest, ne tegyel fel visszakerdest, csak iranyits.\\n\\nKIMENET: kizarolag ervenyes JSON, semmi mas:\\n{\"answer\":\"...\",\"links\":[{\"title\":\"...\",\"url\":\"...\"}]}',\n  messages: [{ role: 'user', content: $json.userText }]\n}) }}",
+        "options": { "timeout": 10000 }
+      },
+      "id": "claude",
+      "name": "Claude (Haiku)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-80, 0],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Modell valaszanak biztonsagos feldolgozasa + URL-ellenorzes\nconst inp = $input.first().json;\nconst prep = $('Kérés előkészítése').first().json;\nconst okUrls = new Set((prep.cands || []).map(c => c.u));\n\nlet out = { answer: '', links: [] };\ntry {\n  const txt = inp?.content?.[0]?.text || '';\n  const m = txt.match(/\\{[\\s\\S]*\\}/);\n  if (m) {\n    const j = JSON.parse(m[0]);\n    out.answer = String(j.answer || '').slice(0, 400);\n    // csak olyan linket adunk ki, amit mi magunk adtunk be -> nem tud kitalalni oldalt\n    out.links = (Array.isArray(j.links) ? j.links : [])\n      .filter(l => l && l.url && okUrls.has(l.url))\n      .slice(0, 3)\n      .map(l => ({ title: String(l.title || '').slice(0, 160), url: l.url }));\n  }\n} catch (e) {}\n\nif (!out.answer && !out.links.length) { out = { answer: '', links: [] }; }\nreturn [{ json: out }];"
+      },
+      "id": "parse",
+      "name": "Válasz ellenőrzése",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [140, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              { "name": "Access-Control-Allow-Origin", "value": "https://mesinasi.hu" },
+              { "name": "Cache-Control", "value": "no-store" }
+            ]
+          }
+        }
+      },
+      "id": "resp",
+      "name": "Válasz a widgetnek",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [360, 0]
+    }
+  ],
+  "connections": {
+    "Webhook (mesinasi-ai)": { "main": [[{ "node": "Kérés előkészítése", "type": "main", "index": 0 }]] },
+    "Kérés előkészítése": { "main": [[{ "node": "Claude (Haiku)", "type": "main", "index": 0 }]] },
+    "Claude (Haiku)": { "main": [[{ "node": "Válasz ellenőrzése", "type": "main", "index": 0 }]] },
+    "Válasz ellenőrzése": { "main": [[{ "node": "Válasz a widgetnek", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none", "saveExecutionProgress": false },
+  "pinData": {}
+}

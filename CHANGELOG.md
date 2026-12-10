@@ -1,0 +1,26 @@
+# Változásnapló
+
+## 1.0 – 2026-12-10
+
+Első verzió.
+
+- Lokális, ékezet- és ragtűrő magyar keresés a WP REST API indexén (380 recept)
+- Háromsávos találatkezelés: `hit` / `weak` / `miss`, AI csak a bizonytalan sávban
+- AI réteg n8n + Claude Haiku, URL-visszaellenőrzéssel
+- Naplózás Google Sheetbe, hétfői összefoglaló e-mail
+- Arculat az Elementor globális palettájából (#3E3023, #EA5153, #C1A468, Playfair Display + Poppins)
+- A naplózó beacon `text/plain` tartalomtípussal megy, hogy ne kelljen CORS preflight
+
+## 1.0.1 – 2026-12-10
+
+- A widget mostantól WordPress bővítményként települ, nem `functions.php` kóddal
+- Beállítási oldal: ki/be kapcsoló, teszt mód (csak adminoknak), webhookok, küszöbök
+- Jelzés az admin sávban, ha a kereső ki van kapcsolva vagy teszt módban van
+- A JS a `window.MESINASI_AI_CFG` globálisból veszi át a beállításokat
+- A három n8n workflow létrehozva az éles példányon (inaktívan, hitelesítésre várva)
+
+## 1.1.0 – 2026-12-10
+
+- Automatikus frissítés a GitHub repóból (`update.json`)
+- A widget stílusai védettek a téma CSS-ével szemben
+- Telepítéskor teszt módban indul (csak adminoknak látszik)

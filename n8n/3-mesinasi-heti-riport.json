@@ -1,0 +1,95 @@
+{
+  "name": "mesinasi – heti kereső riport",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "cronExpression", "expression": "12 7 * * 1" }] }
+      },
+      "id": "cron",
+      "name": "Hétfő 07:12",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-640, 0]
+    },
+    {
+      "parameters": {
+        "documentId": { "__rl": true, "value": "IDE_A_GOOGLE_SHEET_ID", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Naplo", "mode": "name" },
+        "options": {}
+      },
+      "id": "read",
+      "name": "Google Sheets – napló olvasás",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [-420, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Elmult 7 nap osszesitese\nconst rows = $input.all().map(i => i.json);\nconst ota = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);\nconst r = rows.filter(x => String(x.datum || '') >= ota);\n\nconst cnt = { hit: 0, weak: 0, ai: 0, miss: 0, click: 0 };\nr.forEach(x => { const s = String(x.statusz || ''); if (cnt[s] != null) cnt[s]++; });\n\nfunction gyakorisag(lista) {\n  const m = new Map();\n  lista.forEach(q => { const k = String(q || '').trim().toLowerCase(); if (!k) return; m.set(k, (m.get(k) || 0) + 1); });\n  return [...m.entries()].sort((a, b) => b[1] - a[1]);\n}\n\nconst keresesek = r.filter(x => x.statusz !== 'click');\nconst sikeres  = gyakorisag(keresesek.filter(x => x.statusz === 'hit').map(x => x.kerdes)).slice(0, 15);\nconst elakadt  = gyakorisag(keresesek.filter(x => ['miss', 'weak', 'ai'].includes(String(x.statusz))).map(x => x.kerdes)).slice(0, 30);\n\nconst ossz = keresesek.length;\nconst ctr = ossz ? Math.round(cnt.click / ossz * 100) : 0;\n\nconst szoveg = `Idoszak: ${ota} - ${new Date().toISOString().slice(0, 10)}\\n`\n + `Kereses osszesen: ${ossz}\\n`\n + `Biztos talalat: ${cnt.hit} | Bizonytalan: ${cnt.weak} | AI valaszolt: ${cnt.ai} | Nincs talalat: ${cnt.miss}\\n`\n + `Recept-megnyitas a chatbol: ${cnt.click} (${ctr}%)\\n\\n`\n + `SIKERES KERESESEK (kerdes x db):\\n${sikeres.map(x => `- ${x[0]} x${x[1]}`).join('\\n') || '-'}\\n\\n`\n + `ELAKADT / BIZONYTALAN KERESESEK (ezekre nincs jo tartalom):\\n${elakadt.map(x => `- ${x[0]} x${x[1]}`).join('\\n') || '-'}`;\n\nreturn [{ json: { ossz, cnt, ctr, ota, sikeres, elakadt, szoveg, vanAdat: ossz > 0 } }];"
+      },
+      "id": "agg",
+      "name": "Összesítés",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-200, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-haiku-5-5',\n  max_tokens: 1200,\n  system: 'Te a mesinasi.hu receptblog tartalmi tanacsadoja vagy. Kapsz egy heti kereso-statisztikat a blog AI keresojebol. Irj rovid, konkret magyar nyelvu osszefoglalot HTML-ben (csak h3, p, ul, li, strong tagek, teljes HTML vaz nelkul).\\n\\nSzerkezet:\\n1. Egy bekezdes: mi tortent ezen a heten, mi a legfontosabb tanulsag.\\n2. \"Amit keresnek es megtalalnak\" - mire megy a forgalom.\\n3. \"Tartalomhianyok\" - az elakadt kereseskbol vond ossze a temakat, es javasolj legfeljebb 5 konkret, megirhato recept- vagy cikkcimet. Ezek legyenek olyanok, amit egy magyar receptblog meg tud irni.\\n4. \"Egy mondat teendo\" - a legfontosabb kovetkezo lepes.\\n\\nNe talalj ki szamokat, csak azt hasznald, amit kapsz. Ha keves az adat, mondd ki roviden.',\n  messages: [{ role: 'user', content: $json.szoveg }]\n}) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "claude",
+      "name": "Claude – riport",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [20, 0],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const a = $('Összesítés').first().json;\nlet ai = '';\ntry { ai = $input.first().json?.content?.[0]?.text || ''; } catch (e) {}\nif (!ai) ai = '<p>(Az AI osszefoglalo most nem keszult el, de a szamok es a listak lent olvashatok.)</p>';\n\nconst esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst lista = arr => arr.length\n  ? '<ul>' + arr.map(x => `<li>${esc(x[0])} <strong>&times;${x[1]}</strong></li>`).join('') + '</ul>'\n  : '<p>Nincs adat.</p>';\n\nconst html = `<!doctype html><html><body style=\"margin:0;background:#FBF8F4;padding:24px;font:15px/1.6 Poppins,Arial,sans-serif;color:#3E3023\">\n<div style=\"max-width:620px;margin:0 auto;background:#fff;border:1px solid #EFE4D8;border-radius:16px;padding:26px 28px\">\n<h2 style=\"font-family:Georgia,serif;margin:0 0 4px;font-size:23px\">Mesi Nasi &ndash; heti keresoriport</h2>\n<p style=\"margin:0 0 20px;color:#9A8268;font-size:13px\">${esc(a.ota)} &ndash; ${new Date().toISOString().slice(0,10)}</p>\n<table style=\"width:100%;border-collapse:collapse;margin-bottom:22px;font-size:14px\">\n<tr><td style=\"padding:8px 0;border-bottom:1px solid #EFE4D8\">Kereses osszesen</td><td style=\"text-align:right;font-weight:600;border-bottom:1px solid #EFE4D8\">${a.ossz}</td></tr>\n<tr><td style=\"padding:8px 0;border-bottom:1px solid #EFE4D8\">Biztos talalat</td><td style=\"text-align:right;font-weight:600;border-bottom:1px solid #EFE4D8;color:#9EAD80\">${a.cnt.hit}</td></tr>\n<tr><td style=\"padding:8px 0;border-bottom:1px solid #EFE4D8\">Bizonytalan / AI valaszolt</td><td style=\"text-align:right;font-weight:600;border-bottom:1px solid #EFE4D8\">${a.cnt.weak} / ${a.cnt.ai}</td></tr>\n<tr><td style=\"padding:8px 0;border-bottom:1px solid #EFE4D8\">Nincs talalat</td><td style=\"text-align:right;font-weight:600;border-bottom:1px solid #EFE4D8;color:#EA5153\">${a.cnt.miss}</td></tr>\n<tr><td style=\"padding:8px 0\">Recept-megnyitas a chatbol</td><td style=\"text-align:right;font-weight:600\">${a.cnt.click} (${a.ctr}%)</td></tr>\n</table>\n${ai}\n<h3 style=\"font-family:Georgia,serif;font-size:17px;margin:26px 0 6px\">Sikeres keresesek</h3>${lista(a.sikeres)}\n<h3 style=\"font-family:Georgia,serif;font-size:17px;margin:22px 0 6px\">Elakadt keresesek</h3>${lista(a.elakadt)}\n<p style=\"margin:24px 0 0;padding-top:16px;border-top:1px solid #EFE4D8;color:#9A8268;font-size:12px\">Automatikus riport &ndash; n8n / mesinasi.hu AI receptkereso</p>\n</div></body></html>`;\n\nreturn [{ json: { html, targy: `Mesi Nasi keresoriport – ${a.ossz} kereses, ${a.cnt.miss} talalat nelkul` } }];"
+      },
+      "id": "fmt",
+      "name": "Email összeállítása",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "IDE_AZ_EMAIL_CIM@example.hu",
+        "toEmail": "IDE_AZ_EMAIL_CIM@example.hu",
+        "subject": "={{ $json.targy }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "mail",
+      "name": "Email kiküldése",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [500, 0]
+    }
+  ],
+  "connections": {
+    "Hétfő 07:12": { "main": [[{ "node": "Google Sheets – napló olvasás", "type": "main", "index": 0 }]] },
+    "Google Sheets – napló olvasás": { "main": [[{ "node": "Összesítés", "type": "main", "index": 0 }]] },
+    "Összesítés": { "main": [[{ "node": "Claude – riport", "type": "main", "index": 0 }]] },
+    "Claude – riport": { "main": [[{ "node": "Email összeállítása", "type": "main", "index": 0 }]] },
+    "Email összeállítása": { "main": [[{ "node": "Email kiküldése", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "timezone": "Europe/Budapest" },
+  "pinData": {}
+}
