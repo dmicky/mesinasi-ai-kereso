@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "download_url": "https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/wordpress-plugin/mesinasi-ai-kereso.zip",
   "tested": "7.2",
-  "changelog": "<h4>1.2.0</h4><ul><li>Védett AI-végpont: titkos kulcs az n8n felé, korlát IP-címenként és napi plafon</li></ul>"
+  "changelog": "<h4>1.3.0</h4><ul><li>Az AI a blog teljes tartalomlistájából, jelentés alapján választ; a beépített kereső csak rövid, egyértelmű kulcsszavas keresésnél válaszol egyedül</li></ul>"
 }

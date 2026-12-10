@@ -26,7 +26,7 @@
     CACHE_HOURS: 24,
     GOOD_SCORE: 4.0,       // e fölött biztos találat
     MIN_SCORE: 2.0,        // ez alatt "nincs jó találat" -> AI fallback + naplózás
-    AI_TIMEOUT: 12000
+    AI_TIMEOUT: 25000
   };
 
   // A WordPress bovitmeny beallitasai felulirjak a fenti ertekeket (window.MESINASI_AI_CFG).
@@ -107,8 +107,7 @@
       var t = raw[i];
       if (t.length < 3 || STOP[t]) continue;
       if (STOP[stem(t)]) continue;
-      out.push(t);
-      if (SYN[t] && SYN[t] !== t) out.push(fold(SYN[t]));
+      if (out.indexOf(t) === -1) out.push(t);
     }
     return out;
   }
@@ -207,9 +206,10 @@
     for (var i = 0; i < IDX.length; i++) {
       var p = IDX[i], tt = p.f.split(' '), s = 0, matched = 0, strongest = 0;
       for (var a = 0; a < qt.length; a++) {
-        var best = 0;
+        var best = 0, syn = SYN[qt[a]] ? fold(SYN[qt[a]]) : null;
         for (var b = 0; b < tt.length; b++) {
           var k = kin(qt[a], tt[b]);
+          if (syn) { var k2 = kin(syn, tt[b]) * 0.95; if (k2 > k) k = k2; }
           if (k > best) best = k;
           if (best === 1) break;
         }
@@ -224,7 +224,7 @@
         if (p.c.indexOf(hintCats[h]) !== -1) s += 1.5;            // kategória-szándék
       }
       s += Math.max(0, (1 - i / IDX.length)) * 0.4;               // frissebb kicsit előre
-      scored.push({ p: p, s: s });
+      scored.push({ p: p, s: s, all: matched === qt.length });
     }
     scored.sort(function (x, y) { return y.s - x.s; });
     return scored;
@@ -409,7 +409,12 @@
     loadIndex().then(function () {
       var res = search(q);
       var usable = res.filter(function (r) { return r.s >= CFG.MIN_SCORE; });
-      var sure = usable.length && usable[0].s >= CFG.GOOD_SCORE;
+      // Egyedül csak akkor válaszol a beépített kereső, ha a keresés rövid, kulcsszavas,
+      // és MINDEN érdemi szava megvan a legjobb találat címében. Mondatszerű kérdés,
+      // vagy bármilyen ki nem elégített szó -> az AI dönt a teljes tartalomlista alapján.
+      var words = q.split(/\s+/).length;
+      var sure = usable.length && usable[0].s >= CFG.GOOD_SCORE && usable[0].all
+        && words <= 4 && q.indexOf('?') === -1;
 
       // --- A) biztos találat: lokálisan, ingyen ---
       if (sure) {

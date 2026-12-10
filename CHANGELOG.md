@@ -48,3 +48,9 @@ Első verzió.
 - Védett AI-végpont a WordPressen át (`/wp-json/mesinasi-ai/v1/ask`): az n8n-cím és a titkos kulcs nem kerül ki a böngészőbe
 - Korlát IP-címenként (alapból 8 AI-kérés / 10 perc) és napi plafon (alapból 300)
 - A beállítási oldal mutatja az aznapi AI-kérések számát
+
+## 1.3.0 – 2026-12-10
+
+- Az AI a blog teljes tartalomlistáját kapja meg (a szerver állítja össze, 1 órás gyorsítótárral), és jelentés alapján választ
+- A beépített kereső csak akkor válaszol egyedül, ha a keresés rövid, kulcsszavas, és minden szava megvan a találat címében
+- Mondatszerű vagy kérdőjeles keresés mindig az AI-hoz megy

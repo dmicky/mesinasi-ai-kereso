@@ -3,7 +3,7 @@
  * Plugin Name:       Mesi Nasi AI receptkereső
  * Plugin URI:        https://github.com/dmicky/mesinasi-ai-kereso
  * Description:       AI receptkereső widget a mesinasi.hu-hoz. Egy kattintással ki- és bekapcsolható, és van teszt mód is, amikor csak a bejelentkezett adminok látják.
- * Version:           1.2.0
+ * Version:           1.3.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Demeter Miklós
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'MESINASI_AI_OPTION', 'mesinasi_ai_opts' );
-define( 'MESINASI_AI_VERSION', '1.2.0' );   // egyezzen a fenti Version sorral
+define( 'MESINASI_AI_VERSION', '1.3.0' );   // egyezzen a fenti Version sorral
 define( 'MESINASI_AI_REPO', 'https://github.com/dmicky/mesinasi-ai-kereso' );
 define( 'MESINASI_AI_UPDATE_URL', 'https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/update.json' );
 
@@ -517,6 +517,39 @@ function mesinasi_ai_daily_count() {
 	return ( is_array( $d ) && isset( $d['d'], $d['c'] ) && gmdate( 'Y-m-d' ) === $d['d'] ) ? (int) $d['c'] : 0;
 }
 
+/**
+ * A blog teljes tartalomlistája (cím, URL, kategóriák) az AI számára.
+ * A szerveren állítjuk össze, így a böngésző nem tudja meghamisítani, és 1 órára gyorsítótárazzuk.
+ */
+function mesinasi_ai_catalog() {
+	$cat = get_transient( 'mesinasi_ai_catalog' );
+	if ( is_array( $cat ) && $cat ) {
+		return $cat;
+	}
+	$cat   = array();
+	$posts = get_posts( array(
+		'post_type'      => 'post',
+		'post_status'    => 'publish',
+		'numberposts'    => 600,
+		'orderby'        => 'date',
+		'order'          => 'DESC',
+		'no_found_rows'  => true,
+	) );
+	foreach ( $posts as $post ) {
+		$names = wp_get_post_categories( $post->ID, array( 'fields' => 'names' ) );
+		$cat[] = array(
+			't' => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
+			'u' => get_permalink( $post ),
+			'c' => is_array( $names ) ? implode( ', ', $names ) : '',
+		);
+	}
+	set_transient( 'mesinasi_ai_catalog', $cat, HOUR_IN_SECONDS );
+	return $cat;
+}
+add_action( 'save_post_post', function () {
+	delete_transient( 'mesinasi_ai_catalog' );
+} );
+
 function mesinasi_ai_empty_response() {
 	$r = new WP_REST_Response( array( 'answer' => '', 'links' => array() ), 200 );
 	$r->header( 'Cache-Control', 'no-store' );
@@ -546,21 +579,14 @@ function mesinasi_ai_proxy( WP_REST_Request $req ) {
 		return mesinasi_ai_empty_response();
 	}
 
-	$home  = trailingslashit( home_url() );
-	$cands = array();
-	$urls  = array();
-	if ( ! empty( $p['candidates'] ) && is_array( $p['candidates'] ) ) {
-		foreach ( array_slice( $p['candidates'], 0, 12 ) as $c ) {
-			if ( ! is_array( $c ) || empty( $c['u'] ) || empty( $c['t'] ) ) {
-				continue;
-			}
-			$u = esc_url_raw( (string) $c['u'] );
-			if ( 0 !== strpos( $u, $home ) ) {
-				continue;                        // csak a saját oldalunk címeit engedjük tovább
-			}
-			$cands[]    = array( 't' => sanitize_text_field( (string) $c['t'] ), 'u' => $u );
-			$urls[ $u ] = true;
-		}
+	// A jelölteket nem a böngészőtől fogadjuk el: a teljes tartalomlistát a szerver adja.
+	$cands = mesinasi_ai_catalog();
+	if ( ! $cands ) {
+		return mesinasi_ai_empty_response();
+	}
+	$urls = array();
+	foreach ( $cands as $c ) {
+		$urls[ $c['u'] ] = true;
 	}
 
 	// --- korlát IP-címenként (10 perces ablak) ---
@@ -588,7 +614,7 @@ function mesinasi_ai_proxy( WP_REST_Request $req ) {
 
 	// --- továbbítás az n8n-nek a titkos kulccsal ---
 	$res = wp_remote_post( $o['ai_webhook'], array(
-		'timeout' => 12,
+		'timeout' => 25,
 		'headers' => array(
 			'Content-Type'   => 'application/json',
 			'X-Mesinasi-Key' => $o['secret'],
