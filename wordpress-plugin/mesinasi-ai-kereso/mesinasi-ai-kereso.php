@@ -3,7 +3,7 @@
  * Plugin Name:       Mesi Nasi AI receptkereső
  * Plugin URI:        https://github.com/dmicky/mesinasi-ai-kereso
  * Description:       AI receptkereső widget a mesinasi.hu-hoz. Egy kattintással ki- és bekapcsolható, és van teszt mód is, amikor csak a bejelentkezett adminok látják.
- * Version:           1.1.2
+ * Version:           1.1.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Demeter Miklós
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'MESINASI_AI_OPTION', 'mesinasi_ai_opts' );
-define( 'MESINASI_AI_VERSION', '1.1.2' );   // egyezzen a fenti Version sorral
+define( 'MESINASI_AI_VERSION', '1.1.3' );   // egyezzen a fenti Version sorral
 define( 'MESINASI_AI_REPO', 'https://github.com/dmicky/mesinasi-ai-kereso' );
 define( 'MESINASI_AI_UPDATE_URL', 'https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/update.json' );
 

@@ -34,3 +34,7 @@ Első verzió.
 
 - „Frissítés keresése" link a Bővítmények oldalon, azonnali ellenőrzéssel
 - A frissítési adatok gyorsítótára 6 óra helyett 1 óra; az „Ellenőrzés újra" megkerüli
+
+## 1.1.3 – 2026-12-10
+
+- Próbakiadás a GitHub-frissítő ellenőrzéséhez (működésbeli változás nincs)
