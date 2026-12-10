@@ -3,7 +3,7 @@
  * Plugin Name:       Mesi Nasi AI receptkereső
  * Plugin URI:        https://github.com/dmicky/mesinasi-ai-kereso
  * Description:       AI receptkereső widget a mesinasi.hu-hoz. Egy kattintással ki- és bekapcsolható, és van teszt mód is, amikor csak a bejelentkezett adminok látják.
- * Version:           1.1.4
+ * Version:           1.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Demeter Miklós
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'MESINASI_AI_OPTION', 'mesinasi_ai_opts' );
-define( 'MESINASI_AI_VERSION', '1.1.4' );   // egyezzen a fenti Version sorral
+define( 'MESINASI_AI_VERSION', '1.2.0' );   // egyezzen a fenti Version sorral
 define( 'MESINASI_AI_REPO', 'https://github.com/dmicky/mesinasi-ai-kereso' );
 define( 'MESINASI_AI_UPDATE_URL', 'https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/update.json' );
 
@@ -32,6 +32,9 @@ function mesinasi_ai_defaults() {
 		'contact_url' => 'https://mesinasi.hu/kapcsolat/',
 		'max_turns'   => 5,
 		'results'     => 3,
+		'secret'      => '',    // titkos kulcs az n8n felé; ha ki van töltve, az AI-kérések a WordPressen át mennek
+		'rate_limit'  => 8,     // AI-kérés / 10 perc / IP-cím
+		'daily_cap'   => 300,   // AI-kérés / nap összesen
 	);
 }
 
@@ -78,7 +81,10 @@ function mesinasi_ai_enqueue() {
 	);
 
 	$cfg = array(
-		'AI_WEBHOOK'  => $o['ai_webhook'],
+		// Titkos kulccsal az n8n-cím nem kerül ki a böngészőbe: a widget a saját végpontunkat hívja.
+		'AI_WEBHOOK'  => ( '' !== $o['secret'] && '' !== $o['ai_webhook'] )
+			? esc_url_raw( rest_url( 'mesinasi-ai/v1/ask' ) )
+			: $o['ai_webhook'],
 		'LOG_WEBHOOK' => $o['log_webhook'],
 		'CONTACT_URL' => $o['contact_url'],
 		'RECIPES_URL' => home_url( '/receptek/' ),
@@ -165,6 +171,16 @@ function mesinasi_ai_sanitize( $in ) {
 		: $d['contact_url'];
 	$out['max_turns']   = min( 20, max( 1, (int) ( $in['max_turns'] ?? $d['max_turns'] ) ) );
 	$out['results']     = min( 5,  max( 1, (int) ( $in['results']   ?? $d['results'] ) ) );
+	$out['rate_limit']  = min( 60,   max( 1,  (int) ( $in['rate_limit'] ?? $d['rate_limit'] ) ) );
+	$out['daily_cap']   = min( 5000, max( 10, (int) ( $in['daily_cap']  ?? $d['daily_cap'] ) ) );
+
+	// A titkos kulcs mezője üresen marad a felületen: üres beküldés = a régi megtartása.
+	$old           = mesinasi_ai_opts();
+	$new_secret    = isset( $in['secret'] ) ? trim( (string) $in['secret'] ) : '';
+	$out['secret'] = ( '' !== $new_secret ) ? sanitize_text_field( $new_secret ) : $old['secret'];
+	if ( ! empty( $in['secret_clear'] ) ) {
+		$out['secret'] = '';
+	}
 
 	return $out;
 }
@@ -289,6 +305,51 @@ function mesinasi_ai_page() {
 							value="<?php echo esc_attr( $o['log_webhook'] ); ?>"
 							placeholder="üres = naplózás kikapcsolva">
 						<p class="description">Ebből készül a heti összefoglaló arról, mit kerestek és mire nem volt találat.</p>
+					</td>
+				</tr>
+			</table>
+
+			<h2 class="title">Védelem az AI-költség ellen</h2>
+			<p class="description" style="max-width:640px">
+				Ha itt megadsz egy titkos kulcsot, az AI-kérések nem közvetlenül az n8n-hez mennek, hanem ezen
+				az oldalon keresztül. Így az n8n címe nem látszik a böngészőben, és az alábbi korlátok érvényesek.
+				Ugyanezt a kulcsot kell beállítani az n8n webhook „Header Auth" hitelesítésében
+				(fejléc neve: <code>X-Mesinasi-Key</code>).
+			</p>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="mn-secret">Titkos kulcs</label></th>
+					<td>
+						<input id="mn-secret" type="password" class="regular-text" autocomplete="new-password"
+							name="<?php echo esc_attr( $n ); ?>[secret]" value=""
+							placeholder="<?php echo '' !== $o['secret'] ? 'be van állítva – csak cseréhez írj ide' : 'nincs beállítva'; ?>">
+						<?php if ( '' !== $o['secret'] ) : ?>
+							<label style="margin-left:12px">
+								<input type="checkbox" name="<?php echo esc_attr( $n ); ?>[secret_clear]" value="1"> Kulcs törlése
+							</label>
+							<p class="description"><strong>Állapot:</strong> védett mód – az AI-kérések a WordPressen át mennek.</p>
+						<?php else : ?>
+							<p class="description"><strong>Állapot:</strong> nincs kulcs – a widget közvetlenül az AI webhookot hívja.</p>
+						<?php endif; ?>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="mn-rate">Korlát IP-címenként</label></th>
+					<td>
+						<input id="mn-rate" type="number" min="1" max="60" class="small-text"
+							name="<?php echo esc_attr( $n ); ?>[rate_limit]" value="<?php echo esc_attr( $o['rate_limit'] ); ?>">
+						AI-kérés / 10 perc
+						<p class="description">Efölött az adott látogatónak csak a beépített kereső válaszol.</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="mn-cap">Napi plafon</label></th>
+					<td>
+						<input id="mn-cap" type="number" min="10" max="5000" class="small-text"
+							name="<?php echo esc_attr( $n ); ?>[daily_cap]" value="<?php echo esc_attr( $o['daily_cap'] ); ?>">
+						AI-kérés / nap összesen
+						<?php $mn_day = mesinasi_ai_daily_count(); ?>
+						<p class="description">Ma eddig: <strong><?php echo (int) $mn_day; ?></strong> AI-kérés. A plafon elérése után aznapra a kereső AI nélkül működik tovább.</p>
 					</td>
 				</tr>
 			</table>
@@ -441,4 +502,129 @@ function mesinasi_ai_checked_notice() {
 		$msg = 'AI receptkereső: a frissítési adatok most nem érhetők el, próbáld meg pár perc múlva.';
 	}
 	echo '<div class="notice notice-info is-dismissible"><p>' . $msg . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}
+
+/* -------------------------------------------------------------------------
+ *  Védett AI-végpont: /wp-json/mesinasi-ai/v1/ask
+ *
+ *  A widget ide küldi a bizonytalan kereséseket. Mi ellenőrizzük a korlátokat,
+ *  megtisztítjuk a bemenetet, és a titkos kulccsal továbbítjuk az n8n-nek.
+ *  A kulcs soha nem kerül ki a böngészőbe.
+ * ---------------------------------------------------------------------- */
+
+function mesinasi_ai_daily_count() {
+	$d = get_option( 'mesinasi_ai_daily', array() );
+	return ( is_array( $d ) && isset( $d['d'], $d['c'] ) && gmdate( 'Y-m-d' ) === $d['d'] ) ? (int) $d['c'] : 0;
+}
+
+function mesinasi_ai_empty_response() {
+	$r = new WP_REST_Response( array( 'answer' => '', 'links' => array() ), 200 );
+	$r->header( 'Cache-Control', 'no-store' );
+	return $r;
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'mesinasi-ai/v1', '/ask', array(
+		'methods'             => 'POST',
+		'callback'            => 'mesinasi_ai_proxy',
+		'permission_callback' => '__return_true',   // nyilvános végpont; a védelmet a korlátok adják
+	) );
+} );
+
+function mesinasi_ai_proxy( WP_REST_Request $req ) {
+	$o = mesinasi_ai_opts();
+	if ( empty( $o['enabled'] ) || '' === $o['secret'] || '' === $o['ai_webhook'] ) {
+		return mesinasi_ai_empty_response();
+	}
+
+	// --- bemenet tisztítása ---
+	$p = $req->get_json_params();
+	$p = is_array( $p ) ? $p : array();
+	$q = isset( $p['q'] ) ? trim( wp_strip_all_tags( (string) $p['q'] ) ) : '';
+	$q = function_exists( 'mb_substr' ) ? mb_substr( $q, 0, 200 ) : substr( $q, 0, 200 );
+	if ( '' === $q ) {
+		return mesinasi_ai_empty_response();
+	}
+
+	$home  = trailingslashit( home_url() );
+	$cands = array();
+	$urls  = array();
+	if ( ! empty( $p['candidates'] ) && is_array( $p['candidates'] ) ) {
+		foreach ( array_slice( $p['candidates'], 0, 12 ) as $c ) {
+			if ( ! is_array( $c ) || empty( $c['u'] ) || empty( $c['t'] ) ) {
+				continue;
+			}
+			$u = esc_url_raw( (string) $c['u'] );
+			if ( 0 !== strpos( $u, $home ) ) {
+				continue;                        // csak a saját oldalunk címeit engedjük tovább
+			}
+			$cands[]    = array( 't' => sanitize_text_field( (string) $c['t'] ), 'u' => $u );
+			$urls[ $u ] = true;
+		}
+	}
+
+	// --- korlát IP-címenként (10 perces ablak) ---
+	$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '0';
+	$key = 'mnai_rl_' . md5( $ip );
+	$win = 10 * MINUTE_IN_SECONDS;
+	$rl  = get_transient( $key );
+	if ( ! is_array( $rl ) || ! isset( $rl['c'], $rl['t'] ) || ( time() - (int) $rl['t'] ) >= $win ) {
+		$rl = array( 'c' => 0, 't' => time() );
+	}
+	if ( (int) $rl['c'] >= (int) $o['rate_limit'] ) {
+		return mesinasi_ai_empty_response();
+	}
+
+	// --- napi plafon ---
+	$today = gmdate( 'Y-m-d' );
+	$count = mesinasi_ai_daily_count();
+	if ( $count >= (int) $o['daily_cap'] ) {
+		return mesinasi_ai_empty_response();
+	}
+
+	$rl['c'] = (int) $rl['c'] + 1;
+	set_transient( $key, $rl, max( 1, $win - ( time() - (int) $rl['t'] ) ) );
+	update_option( 'mesinasi_ai_daily', array( 'd' => $today, 'c' => $count + 1 ), false );
+
+	// --- továbbítás az n8n-nek a titkos kulccsal ---
+	$res = wp_remote_post( $o['ai_webhook'], array(
+		'timeout' => 12,
+		'headers' => array(
+			'Content-Type'   => 'application/json',
+			'X-Mesinasi-Key' => $o['secret'],
+		),
+		'body'    => wp_json_encode( array(
+			'q'          => $q,
+			'sid'        => isset( $p['sid'] ) ? substr( sanitize_text_field( (string) $p['sid'] ), 0, 24 ) : '',
+			'turn'       => isset( $p['turn'] ) ? (int) $p['turn'] : 0,
+			'candidates' => $cands,
+		) ),
+	) );
+
+	if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+		return mesinasi_ai_empty_response();
+	}
+	$d = json_decode( wp_remote_retrieve_body( $res ), true );
+	if ( ! is_array( $d ) ) {
+		return mesinasi_ai_empty_response();
+	}
+
+	// --- kimenet ellenőrzése: csak általunk beküldött linkek mehetnek vissza ---
+	$links = array();
+	if ( ! empty( $d['links'] ) && is_array( $d['links'] ) ) {
+		foreach ( array_slice( $d['links'], 0, 3 ) as $l ) {
+			if ( is_array( $l ) && ! empty( $l['url'] ) && isset( $urls[ $l['url'] ] ) ) {
+				$links[] = array(
+					'title' => isset( $l['title'] ) ? sanitize_text_field( (string) $l['title'] ) : '',
+					'url'   => $l['url'],
+				);
+			}
+		}
+	}
+	$answer = isset( $d['answer'] ) ? sanitize_text_field( (string) $d['answer'] ) : '';
+	$answer = function_exists( 'mb_substr' ) ? mb_substr( $answer, 0, 400 ) : substr( $answer, 0, 400 );
+
+	$r = new WP_REST_Response( array( 'answer' => $answer, 'links' => $links ), 200 );
+	$r->header( 'Cache-Control', 'no-store' );
+	return $r;
 }

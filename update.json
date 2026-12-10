@@ -1,6 +1,6 @@
 {
-  "version": "1.1.4",
+  "version": "1.2.0",
   "download_url": "https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/wordpress-plugin/mesinasi-ai-kereso.zip",
   "tested": "7.2",
-  "changelog": "<h4>1.1.4</h4><ul><li>Mobilon a panel pontosan a képernyő szélességéhez igazodik (a küldés gomb nem lóg ki)</li></ul>"
+  "changelog": "<h4>1.2.0</h4><ul><li>Védett AI-végpont: titkos kulcs az n8n felé, korlát IP-címenként és napi plafon</li></ul>"
 }

@@ -126,6 +126,20 @@ támogatóinkat"), és szabályzatsértés esetén a fiók bezárható. A widget
 minden válasz 2–3 recept-linkre vezet, így ugyanabból a látogatóból több
 oldalmegtekintés és több szabályos hirdetésmegjelenítés lesz. Ezt méri a `click` állapot.
 
+## Védelem az AI-költség ellen
+
+Az AI-folyamat címe nyilvános webhook lenne, ezért a bővítmény (1.2.0-tól) saját végponton
+keresztül továbbítja a kéréseket:
+
+- A widget a `/wp-json/mesinasi-ai/v1/ask` végpontot hívja, nem az n8n-t.
+- A bővítmény `X-Mesinasi-Key` fejlécben titkos kulcsot küld az n8n-nek; az n8n webhook
+  „Header Auth" hitelesítése ugyanezt a kulcsot várja. A kulcs csak a szerveren van meg.
+- Korlát IP-címenként (alapból 8 AI-kérés / 10 perc) és napi plafon (alapból 300).
+  A korlát fölött a kereső hibaüzenet nélkül, AI nélkül működik tovább.
+- Végső biztosíték: költési limit az Anthropic konzolban.
+
+A naplózó webhook nyilvános marad; azzal költséget nem lehet okozni.
+
 ## Biztonsági megfontolások
 
 - A webhookok csak a `https://mesinasi.hu` originról fogadnak kérést (CORS).

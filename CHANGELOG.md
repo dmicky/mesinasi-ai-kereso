@@ -42,3 +42,9 @@ Első verzió.
 ## 1.1.4 – 2026-12-10
 
 - Mobilon a panel szélessége a látható területhez igazodik, a küldés gomb nem lóg ki
+
+## 1.2.0 – 2026-12-10
+
+- Védett AI-végpont a WordPressen át (`/wp-json/mesinasi-ai/v1/ask`): az n8n-cím és a titkos kulcs nem kerül ki a böngészőbe
+- Korlát IP-címenként (alapból 8 AI-kérés / 10 perc) és napi plafon (alapból 300)
+- A beállítási oldal mutatja az aznapi AI-kérések számát
