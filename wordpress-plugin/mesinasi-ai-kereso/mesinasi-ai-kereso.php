@@ -3,7 +3,7 @@
  * Plugin Name:       Mesi Nasi AI receptkereső
  * Plugin URI:        https://github.com/dmicky/mesinasi-ai-kereso
  * Description:       AI receptkereső widget a mesinasi.hu-hoz. Egy kattintással ki- és bekapcsolható, és van teszt mód is, amikor csak a bejelentkezett adminok látják.
- * Version:           1.1.1
+ * Version:           1.1.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Demeter Miklós
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'MESINASI_AI_OPTION', 'mesinasi_ai_opts' );
-define( 'MESINASI_AI_VERSION', '1.1.1' );   // egyezzen a fenti Version sorral
+define( 'MESINASI_AI_VERSION', '1.1.2' );   // egyezzen a fenti Version sorral
 define( 'MESINASI_AI_REPO', 'https://github.com/dmicky/mesinasi-ai-kereso' );
 define( 'MESINASI_AI_UPDATE_URL', 'https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/update.json' );
 
@@ -336,7 +336,7 @@ function mesinasi_ai_remote_info( $force = false ) {
 	}
 
 	// Sikertelen lekérésnél rövidebb ideig jegyezzük meg, hogy hamar újrapróbálja.
-	set_transient( 'mesinasi_ai_update', $info, $info ? 6 * HOUR_IN_SECONDS : HOUR_IN_SECONDS );
+	set_transient( 'mesinasi_ai_update', $info, $info ? HOUR_IN_SECONDS : 10 * MINUTE_IN_SECONDS );
 	return $info;
 }
 
@@ -345,7 +345,9 @@ function mesinasi_ai_check_update( $transient ) {
 	if ( ! is_object( $transient ) ) {
 		return $transient;
 	}
-	$info = mesinasi_ai_remote_info();
+	// A Vezérlőpult → Frissítések „Ellenőrzés újra" gombja a saját gyorsítótárunkat is megkerüli.
+	$force = is_admin() && ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' ); // phpcs:ignore WordPress.Security.NonceVerification
+	$info  = mesinasi_ai_remote_info( $force );
 	if ( empty( $info['version'] ) ) {
 		return $transient;
 	}
@@ -394,3 +396,49 @@ function mesinasi_ai_plugin_info( $result, $action, $args ) {
 add_action( 'upgrader_process_complete', function () {
 	delete_transient( 'mesinasi_ai_update' );
 } );
+
+/* -------------------------------------------------------------------------
+ *  „Frissítés keresése" link a Bővítmények oldalon
+ * ---------------------------------------------------------------------- */
+
+add_filter( 'plugin_row_meta', 'mesinasi_ai_row_meta', 10, 2 );
+function mesinasi_ai_row_meta( $links, $file ) {
+	if ( plugin_basename( __FILE__ ) !== $file || ! current_user_can( 'update_plugins' ) ) {
+		return $links;
+	}
+	$url     = wp_nonce_url( admin_url( 'plugins.php?mesinasi_ai_check=1' ), 'mesinasi_ai_check' );
+	$links[] = '<a href="' . esc_url( $url ) . '">Frissítés keresése</a>';
+	return $links;
+}
+
+add_action( 'admin_init', 'mesinasi_ai_manual_check' );
+function mesinasi_ai_manual_check() {
+	if ( empty( $_GET['mesinasi_ai_check'] ) ) {
+		return;
+	}
+	if ( ! current_user_can( 'update_plugins' ) ) {
+		return;
+	}
+	check_admin_referer( 'mesinasi_ai_check' );
+
+	delete_transient( 'mesinasi_ai_update' );
+	delete_site_transient( 'update_plugins' );   // a WordPress újra lekérdez minden bővítményt
+	wp_safe_redirect( admin_url( 'plugins.php?mesinasi_ai_checked=1' ) );
+	exit;
+}
+
+add_action( 'admin_notices', 'mesinasi_ai_checked_notice' );
+function mesinasi_ai_checked_notice() {
+	if ( empty( $_GET['mesinasi_ai_checked'] ) || ! current_user_can( 'update_plugins' ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		return;
+	}
+	$info = mesinasi_ai_remote_info();
+	if ( ! empty( $info['version'] ) && version_compare( $info['version'], MESINASI_AI_VERSION, '>' ) ) {
+		$msg = 'AI receptkereső: elérhető a ' . esc_html( $info['version'] ) . ' verzió – a bővítmény soránál frissíthető.';
+	} elseif ( ! empty( $info['version'] ) ) {
+		$msg = 'AI receptkereső: a legfrissebb verzió van telepítve (' . esc_html( MESINASI_AI_VERSION ) . ').';
+	} else {
+		$msg = 'AI receptkereső: a frissítési adatok most nem érhetők el, próbáld meg pár perc múlva.';
+	}
+	echo '<div class="notice notice-info is-dismissible"><p>' . $msg . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}

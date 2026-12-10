@@ -1,6 +1,6 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.2",
   "download_url": "https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/wordpress-plugin/mesinasi-ai-kereso.zip",
   "tested": "7.2",
-  "changelog": "<h4>1.1.1</h4><ul><li>A kereső kisebb, és mindig az alsó hirdetéssáv fölé igazodik (asztalon és mobilon is), nem takar ki hirdetést</li></ul>"
+  "changelog": "<h4>1.1.2</h4><ul><li>Frissítés keresése link a bővítmény soránál; a kereső az alsó hirdetéssáv fölé igazodik és kisebb</li></ul>"
 }

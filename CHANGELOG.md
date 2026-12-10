@@ -29,3 +29,8 @@ Első verzió.
 
 - Kisebb panel (350×470), amely mindig az alsó hirdetéssáv fölé igazodik
 - Mobilon nem teljes képernyős: az alsó hirdetés és a fejléc látható marad
+
+## 1.1.2 – 2026-12-10
+
+- „Frissítés keresése" link a Bővítmények oldalon, azonnali ellenőrzéssel
+- A frissítési adatok gyorsítótára 6 óra helyett 1 óra; az „Ellenőrzés újra" megkerüli
