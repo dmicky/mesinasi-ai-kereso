@@ -38,3 +38,7 @@ Első verzió.
 ## 1.1.3 – 2026-12-10
 
 - Próbakiadás a GitHub-frissítő ellenőrzéséhez (működésbeli változás nincs)
+
+## 1.1.4 – 2026-12-10
+
+- Mobilon a panel szélessége a látható területhez igazodik, a küldés gomb nem lóg ki
