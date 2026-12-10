@@ -58,3 +58,7 @@ Első verzió.
 ## 1.3.1 – 2026-12-10
 
 - A köszöntő szöveg, a javaslatgombok és a beviteli mező példaszövege a beállítási oldalon szerkeszthető
+
+## 1.3.2 – 2026-12-10
+
+- Egységes 12 képpontos lekerekítés (gomb, panel, buborékok, találatkártyák, javaslatgombok, beviteli mező)

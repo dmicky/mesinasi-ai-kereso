@@ -1,6 +1,6 @@
 {
-  "version": "1.3.1",
+  "version": "1.3.2",
   "download_url": "https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/wordpress-plugin/mesinasi-ai-kereso.zip",
   "tested": "7.2",
-  "changelog": "<h4>1.3.1</h4><ul><li>Szerkeszthető köszöntő szöveg, javaslatgombok és példaszöveg a beállítási oldalon</li></ul>"
+  "changelog": "<h4>1.3.2</h4><ul><li>Egységes 12 képpontos lekerekítés a kereső minden elemén</li></ul>"
 }
