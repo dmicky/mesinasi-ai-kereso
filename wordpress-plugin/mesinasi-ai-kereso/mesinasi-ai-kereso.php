@@ -3,7 +3,7 @@
  * Plugin Name:       Mesi Nasi AI receptkereső
  * Plugin URI:        https://github.com/dmicky/mesinasi-ai-kereso
  * Description:       AI receptkereső widget a mesinasi.hu-hoz. Egy kattintással ki- és bekapcsolható, és van teszt mód is, amikor csak a bejelentkezett adminok látják.
- * Version:           1.3.0
+ * Version:           1.3.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Demeter Miklós
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'MESINASI_AI_OPTION', 'mesinasi_ai_opts' );
-define( 'MESINASI_AI_VERSION', '1.3.0' );   // egyezzen a fenti Version sorral
+define( 'MESINASI_AI_VERSION', '1.3.1' );   // egyezzen a fenti Version sorral
 define( 'MESINASI_AI_REPO', 'https://github.com/dmicky/mesinasi-ai-kereso' );
 define( 'MESINASI_AI_UPDATE_URL', 'https://raw.githubusercontent.com/dmicky/mesinasi-ai-kereso/main/update.json' );
 
@@ -32,6 +32,9 @@ function mesinasi_ai_defaults() {
 		'contact_url' => 'https://mesinasi.hu/kapcsolat/',
 		'max_turns'   => 5,
 		'results'     => 3,
+		'greeting'    => 'Szia! Én a Mesi Nasi receptkeresője vagyok. Írd le, mit keresel – alapanyagot, alkalmat vagy hangulatot is – és megmutatom, hol találod.',
+		'chips'       => "Karácsonyi sütemények\nGluténmentes süti\nMaradék krumplipüréből\nGyors vacsora",
+		'placeholder' => 'pl. almás süti, gyors vacsora',
 		'secret'      => '',    // titkos kulcs az n8n felé; ha ki van töltve, az AI-kérések a WordPressen át mennek
 		'rate_limit'  => 8,     // AI-kérés / 10 perc / IP-cím
 		'daily_cap'   => 300,   // AI-kérés / nap összesen
@@ -90,6 +93,9 @@ function mesinasi_ai_enqueue() {
 		'RECIPES_URL' => home_url( '/receptek/' ),
 		'MAX_TURNS'   => (int) $o['max_turns'],
 		'RESULTS'     => (int) $o['results'],
+		'GREETING'    => (string) $o['greeting'],
+		'CHIPS'       => array_values( array_filter( array_map( 'trim', explode( "\n", (string) $o['chips'] ) ) ) ),
+		'PLACEHOLDER' => (string) $o['placeholder'],
 	);
 
 	wp_add_inline_script(
@@ -171,6 +177,10 @@ function mesinasi_ai_sanitize( $in ) {
 		: $d['contact_url'];
 	$out['max_turns']   = min( 20, max( 1, (int) ( $in['max_turns'] ?? $d['max_turns'] ) ) );
 	$out['results']     = min( 5,  max( 1, (int) ( $in['results']   ?? $d['results'] ) ) );
+	$out['greeting']    = isset( $in['greeting'] ) && '' !== trim( (string) $in['greeting'] )
+		? sanitize_textarea_field( (string) $in['greeting'] ) : $d['greeting'];
+	$out['chips']       = isset( $in['chips'] ) ? sanitize_textarea_field( (string) $in['chips'] ) : $d['chips'];
+	$out['placeholder'] = isset( $in['placeholder'] ) ? sanitize_text_field( (string) $in['placeholder'] ) : $d['placeholder'];
 	$out['rate_limit']  = min( 60,   max( 1,  (int) ( $in['rate_limit'] ?? $d['rate_limit'] ) ) );
 	$out['daily_cap']   = min( 5000, max( 10, (int) ( $in['daily_cap']  ?? $d['daily_cap'] ) ) );
 
@@ -247,6 +257,33 @@ function mesinasi_ai_page() {
 							Teszt módban nyugodtan lehet átdolgozni a keresőt élesben is: te látod és próbálhatod,
 							a látogatók nem találkoznak vele.
 						</p>
+					</td>
+				</tr>
+			</table>
+
+			<h2 class="title">Szövegek</h2>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row"><label for="mn-greet">Köszöntő szöveg</label></th>
+					<td>
+						<textarea id="mn-greet" class="large-text" rows="3"
+							name="<?php echo esc_attr( $n ); ?>[greeting]"><?php echo esc_textarea( $o['greeting'] ); ?></textarea>
+						<p class="description">Ezt írja ki a kereső, amikor a látogató megnyitja. Ha üresen mented, visszaáll az alapszöveg.</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="mn-chips">Javaslatgombok</label></th>
+					<td>
+						<textarea id="mn-chips" class="regular-text" rows="5"
+							name="<?php echo esc_attr( $n ); ?>[chips]"><?php echo esc_textarea( $o['chips'] ); ?></textarea>
+						<p class="description">Soronként egy gomb, legfeljebb 6. Kattintásra a gomb szövegére keres. Szezononként érdemes cserélni. Üresen hagyva nem jelennek meg gombok.</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="mn-ph">Példaszöveg a beviteli mezőben</label></th>
+					<td>
+						<input id="mn-ph" type="text" class="regular-text"
+							name="<?php echo esc_attr( $n ); ?>[placeholder]" value="<?php echo esc_attr( $o['placeholder'] ); ?>">
 					</td>
 				</tr>
 			</table>

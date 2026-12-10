@@ -54,3 +54,7 @@ Első verzió.
 - Az AI a blog teljes tartalomlistáját kapja meg (a szerver állítja össze, 1 órás gyorsítótárral), és jelentés alapján választ
 - A beépített kereső csak akkor válaszol egyedül, ha a keresés rövid, kulcsszavas, és minden szava megvan a találat címében
 - Mondatszerű vagy kérdőjeles keresés mindig az AI-hoz megy
+
+## 1.3.1 – 2026-12-10
+
+- A köszöntő szöveg, a javaslatgombok és a beviteli mező példaszövege a beállítási oldalon szerkeszthető

@@ -21,6 +21,11 @@
     CONTACT_URL: 'https://mesinasi.hu/kapcsolat/',
     RECIPES_URL: 'https://mesinasi.hu/receptek/',
 
+    // A WordPress beállítási oldalán szerkeszthető szövegek
+    GREETING: 'Szia! Én a Mesi Nasi receptkeresője vagyok. Írd le, mit keresel – alapanyagot, alkalmat vagy hangulatot is – és megmutatom, hol találod.',
+    CHIPS: ['Karácsonyi sütemények', 'Gluténmentes süti', 'Maradék krumplipüréből', 'Gyors vacsora'],
+    PLACEHOLDER: 'pl. almás süti, gyors vacsora',
+
     MAX_TURNS: 5,          // ennyi kérdés után lezárja a beszélgetést (ez kereső, nem csevegő)
     RESULTS: 3,            // hány receptet ajánl egy válaszban
     CACHE_HOURS: 24,
@@ -524,7 +529,7 @@
       + '<div class="sub">Mondd el, mit keresel &ndash; megtalálom</div></div>'
       + '<button class="x" type="button" aria-label="Bezárás">&times;</button></header>'
       + '<div class="log" role="log" aria-live="polite"></div>'
-      + '<form autocomplete="off"><input type="text" placeholder="pl. almás süti, gyors vacsora" '
+      + '<form autocomplete="off"><input type="text" placeholder="' + esc(String(CFG.PLACEHOLDER || '')) + '" '
       + 'aria-label="Keresés" maxlength="140"><button class="go" type="submit" aria-label="Keresés">'
       + SEND + '</button></form>'
       + '<div class="fine">380 recept közt keresek az oldalon. Bővebb kérdés: '
@@ -543,9 +548,8 @@
       if (!opened) {
         opened = true;
         loadIndex();
-        bot('Szia! Én a Mesi Nasi receptkeresője vagyok. Írd le, mit keresel &ndash; '
-          + 'alapanyagot, alkalmat vagy hangulatot is &ndash; és megmutatom, hol találod.');
-        chips(['Karácsonyi sütemények', 'Gluténmentes süti', 'Maradék krumplipüréből', 'Gyors vacsora']);
+        bot(esc(String(CFG.GREETING || '')).replace(/\n/g, '<br>'));
+        if (CFG.CHIPS && CFG.CHIPS.length) chips(CFG.CHIPS.slice(0, 6));
       }
       setTimeout(function () { input.focus(); }, 60);
     }
