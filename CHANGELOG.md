@@ -24,3 +24,8 @@ Első verzió.
 - Automatikus frissítés a GitHub repóból (`update.json`)
 - A widget stílusai védettek a téma CSS-ével szemben
 - Telepítéskor teszt módban indul (csak adminoknak látszik)
+
+## 1.1.1 – 2026-12-10
+
+- Kisebb panel (350×470), amely mindig az alsó hirdetéssáv fölé igazodik
+- Mobilon nem teljes képernyős: az alsó hirdetés és a fejléc látható marad

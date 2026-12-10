@@ -234,13 +234,13 @@
   var CSS = ''
   + '#mnai,#mnai-btn{font-family:Poppins,system-ui,sans-serif;box-sizing:border-box}'
   + '#mnai *,#mnai *::before,#mnai *::after{box-sizing:border-box}'
-  + '#mnai-btn{position:fixed;right:18px;bottom:18px;z-index:99998;display:flex;align-items:center;gap:9px;'
+  + '#mnai-btn{position:fixed;right:18px;bottom:var(--mnai-b,18px);z-index:99998;display:flex;align-items:center;gap:9px;'
   + 'background:#EA5153;color:#fff;border:0;border-radius:999px;padding:13px 19px;cursor:pointer;'
   + 'font-size:15px;font-weight:600;box-shadow:0 8px 26px rgba(62,48,35,.28);transition:transform .18s,box-shadow .18s}'
   + '#mnai-btn:hover{transform:translateY(-2px);box-shadow:0 12px 32px rgba(62,48,35,.34)}'
   + '#mnai-btn svg{width:19px;height:19px;flex:0 0 auto}'
-  + '#mnai{position:fixed;right:18px;bottom:18px;z-index:99999;width:380px;max-width:calc(100vw - 24px);'
-  + 'height:580px;max-height:calc(100vh - 36px);background:#FFFBF8;border:1px solid #EFE4D8;border-radius:20px;'
+  + '#mnai{position:fixed;right:18px;bottom:var(--mnai-b,18px);z-index:99999;width:350px;max-width:calc(100vw - 24px);'
+  + 'height:470px;max-height:calc(100vh - var(--mnai-b,18px) - 20px);background:#FFFBF8;border:1px solid #EFE4D8;border-radius:20px;'
   + 'box-shadow:0 18px 60px rgba(62,48,35,.26);display:none;flex-direction:column;overflow:hidden}'
   + '#mnai.on{display:flex}'
   + '#mnai header{background:#3E3023;color:#FFFBF8;padding:15px 16px;display:flex;align-items:center;gap:11px;flex:0 0 auto}'
@@ -312,8 +312,10 @@
   + '#mnai p.ttl{margin:0!important;color:#FFFBF8!important}'
   + '#mnai-btn{background:#EA5153!important;color:#fff!important;border:0!important;border-radius:999px!important;'
   + 'padding:13px 19px!important;font:600 15px/1.2 Poppins,system-ui,sans-serif!important;text-transform:none!important}'
-  + '@media (max-width:520px){#mnai{right:0;bottom:0;width:100vw;height:100vh;max-height:100vh;border-radius:0;border:0}'
-  + '#mnai-btn{right:14px;bottom:14px;padding:12px 16px;font-size:14px}}';
+  + '@media (max-width:520px){#mnai{right:0;left:0;bottom:var(--mnai-pb,0px);width:100vw;max-width:100vw;'
+  + 'height:calc(100vh - var(--mnai-pb,0px) - 56px);height:calc(100dvh - var(--mnai-pb,0px) - 56px);'
+  + 'max-height:none;border-radius:18px 18px 0 0;border-left:0;border-right:0;border-bottom:0}'
+  + '#mnai-btn{right:12px!important;padding:11px 15px!important;font-size:14px!important}}';
 
   var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">'
     + '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -469,6 +471,35 @@
     });
   }
 
+  /* ---------- igazodás az alsó (anchor) hirdetéshez ----------
+   * A widget soha nem takarhatja ki a rögzített alsó hirdetéssávot:
+   * megmérjük a magasságát, és a gombot + panelt fölé toljuk.
+   * A hirdetéshez magához nem nyúlunk, csak a saját pozíciónkat állítjuk. */
+  function adOffset() {
+    var vh = window.innerHeight, max = 0, els;
+    try {
+      els = document.querySelectorAll('ins.adsbygoogle, [id^="google_ads_iframe"], [id*="anchor"]');
+      for (var i = 0; i < els.length; i++) {
+        var e = els[i], cs = window.getComputedStyle(e);
+        if (cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        var r = e.getBoundingClientRect();
+        if (r.height < 20 || r.height > vh * 0.4) continue;       // nem sáv, vagy teljes képernyős
+        if (r.bottom < vh - 6 || r.top < vh * 0.5) continue;      // nem az alján van
+        max = Math.max(max, vh - r.top);
+      }
+    } catch (err) {}
+    return Math.round(max);
+  }
+  var lastOff = -1;
+  function place() {
+    var o = adOffset();
+    if (o === lastOff) return;
+    lastOff = o;
+    var st = document.documentElement.style;
+    st.setProperty('--mnai-b', (o ? o + 12 : 18) + 'px');   // asztali: gomb + panel alja
+    st.setProperty('--mnai-pb', (o ? o + 4 : 0) + 'px');    // mobil: panel alja
+  }
+
   /* ---------- felépítés ---------- */
   function build() {
     var st = el('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -501,6 +532,7 @@
 
     var opened = false;
     function open() {
+      place();
       panel.classList.add('on');
       btn.style.display = 'none';
       if (!opened) {
@@ -527,6 +559,10 @@
       if (a) beacon(CFG.LOG_WEBHOOK, { sid: SID, status: 'click', url: a.getAttribute('href'),
         ts: new Date().toISOString() });
     });
+
+    place();
+    window.addEventListener('resize', place);
+    setInterval(place, 1500);   // a hirdetéssáv később is megjelenhet / összecsukható
 
     window.mesiNasiOpen = open;
   }
